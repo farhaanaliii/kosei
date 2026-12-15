@@ -13,7 +13,10 @@ RELEASE_URL = f"https://github.com/farhaanaliii/kosei-toolchain/releases/downloa
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as f:
-        while chunk := f.read(BUFFER_SIZE):
+        while True:
+            chunk = f.read(BUFFER_SIZE)
+            if not chunk:
+                break
             digest.update(chunk)
     return digest.hexdigest()
 
@@ -23,7 +26,10 @@ def download_file(url: str, destination: Path) -> bool:
         with urllib.request.urlopen(url) as resp, destination.open("wb") as out:
             total = int(resp.headers.get("Content-Length", 0))
             downloaded = 0
-            while chunk := resp.read(BUFFER_SIZE):
+            while True:
+                chunk = resp.read(BUFFER_SIZE)
+                if not chunk:
+                    break
                 out.write(chunk)
                 downloaded += len(chunk)
                 if total > 0:
@@ -33,11 +39,12 @@ def download_file(url: str, destination: Path) -> bool:
         return True
     except Exception as e:
         print(f"\n[-] download failed: {e}")
-        destination.unlink(missing_ok=True)
+        if destination.exists():
+            destination.unlink()
         return False
 
 
-def fetch_checksums() -> dict[str, str]:
+def fetch_checksums() -> dict:
     try:
         with urllib.request.urlopen(f"{RELEASE_URL}/checksums.sha256") as resp:
             content = resp.read().decode("utf-8")
@@ -129,7 +136,8 @@ def setup_toolchain(force: bool = False) -> bool:
 
         if sha256(temp_target) != expected_hash:
             print(f"[-] checksum mismatch for {filename}")
-            temp_target.unlink(missing_ok=True)
+            if temp_target.exists():
+                temp_target.unlink()
             return False
 
         temp_target.replace(target_path)

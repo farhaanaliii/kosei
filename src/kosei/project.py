@@ -71,7 +71,10 @@ class Project:
 	def _get_hash(self, path: Path) -> str:
 		digest = hashlib.sha256()
 		with path.open("rb") as f:
-			while chunk := f.read(BUFFER_SIZE):
+			while True:
+				chunk = f.read(BUFFER_SIZE)
+				if not chunk:
+					break
 				digest.update(chunk)
 		return digest.hexdigest()
 	
