@@ -1,9 +1,11 @@
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent.parent
+BASE = Path(__file__).resolve().parent
 TOOLCHAIN = Path.home() / ".kosei" / "toolchain"
 TOOLCHAIN_VERSION = "v0.1.0"
 TEMPLATES = BASE / "templates"
+if not TEMPLATES.exists():
+    TEMPLATES = BASE.parent / "templates"
 
 DEPENDENCIES = [
     "android.jar",
