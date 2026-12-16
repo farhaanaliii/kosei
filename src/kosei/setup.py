@@ -1,7 +1,4 @@
 import hashlib
-import shutil
-import tarfile
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -21,7 +18,10 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_file(url: str, destination: Path) -> bool:
+def download_file(url: str, destination: Path, label: str) -> bool:
+    # No newline at the end, the caller appends " verified" to this
+    # line once the checksum passes.
+    print(f"\r{label} [{'------------'}] 0%", end="", flush=True)
     try:
         with urllib.request.urlopen(url) as resp, destination.open("wb") as out:
             total = int(resp.headers.get("Content-Length", 0))
@@ -34,8 +34,9 @@ def download_file(url: str, destination: Path) -> bool:
                 downloaded += len(chunk)
                 if total > 0:
                     percent = int(downloaded * 100 / total)
-                    print(f"\r[*] downloading {destination.name}: {percent}%", end="", flush=True)
-            print()
+                    filled = percent * 12 // 100
+                    bar = "#" * filled + "-" * (12 - filled)
+                    print(f"\r{label} [{bar}] {percent}%", end="", flush=True)
         return True
     except Exception as e:
         print(f"\n[-] download failed: {e}")
@@ -59,19 +60,6 @@ def fetch_checksums() -> dict:
     return {}
 
 
-def safe_extract(tar: tarfile.TarFile, target_dir: Path) -> bool:
-    base = target_dir.resolve()
-    for member in tar.getmembers():
-        dest = (base / member.name).resolve()
-        if base not in dest.parents and dest != base:
-            return False
-    if hasattr(tarfile, "data_filter"):
-        tar.extractall(base, filter="data")
-    else:
-        tar.extractall(base)
-    return True
-
-
 def setup_toolchain(force: bool = False) -> bool:
     missing = list(DEPENDENCIES) if force else [name for name in DEPENDENCIES if not (TOOLCHAIN / name).exists()]
     if not missing:
@@ -83,66 +71,32 @@ def setup_toolchain(force: bool = False) -> bool:
         return False
 
     TOOLCHAIN.mkdir(parents=True, exist_ok=True)
+    print(f"[*] downloading toolchain ({len(missing)} files)")
 
-    if force or len(missing) == len(DEPENDENCIES):
-        expected_hash = checksums.get("toolchain.tar.gz")
-        if not expected_hash:
-            print("[-] checksum for toolchain.tar.gz unavailable")
-            return False
-
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
-            archive = tmp_dir / "toolchain.tar.gz"
-            extract_dir = tmp_dir / "extracted"
-            extract_dir.mkdir()
-
-            if not download_file(f"{RELEASE_URL}/toolchain.tar.gz", archive):
-                return False
-
-            if sha256(archive) != expected_hash:
-                print("[-] checksum mismatch for toolchain.tar.gz")
-                return False
-
-            print("[*] extracting toolchain")
-            with tarfile.open(archive, "r:gz") as tar:
-                if not safe_extract(tar, extract_dir):
-                    print("[-] unsafe archive paths detected")
-                    return False
-
-            if not all((extract_dir / name).exists() for name in DEPENDENCIES):
-                print("[-] toolchain bundle missing required dependencies")
-                return False
-
-            for item in extract_dir.iterdir():
-                dest = TOOLCHAIN / item.name
-                if dest.is_dir():
-                    shutil.rmtree(dest, ignore_errors=True)
-                item.replace(dest)
-
-        print(f"[*] toolchain ready in {TOOLCHAIN}")
-        return True
-
-    for filename in missing:
+    for index, filename in enumerate(missing, 1):
         expected_hash = checksums.get(filename)
         if not expected_hash:
             print(f"[-] checksum for {filename} unavailable")
             return False
 
+        # Download beside the target and replace only after the checksum
+        # passes, so a bad download never destroys a working file.
         target_path = TOOLCHAIN / filename
         temp_target = TOOLCHAIN / f".{filename}.tmp"
 
-        if not download_file(f"{RELEASE_URL}/{filename}", temp_target):
+        if not download_file(f"{RELEASE_URL}/{filename}", temp_target, f"[{index}/{len(missing)}] {filename}"):
             return False
 
         if sha256(temp_target) != expected_hash:
-            print(f"[-] checksum mismatch for {filename}")
+            print(f"\n[-] checksum mismatch for {filename}")
             if temp_target.exists():
                 temp_target.unlink()
             return False
 
         temp_target.replace(target_path)
+        print(" verified")
 
-    print(f"[*] toolchain updated in {TOOLCHAIN}")
+    print(f"[*] toolchain ready: {len(missing)} files downloaded in {TOOLCHAIN}")
     return True
 
 
