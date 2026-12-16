@@ -1,8 +1,9 @@
 import hashlib
+import shutil
 import urllib.request
 from pathlib import Path
 
-from .constants import TOOLCHAIN, TOOLCHAIN_VERSION, DEPENDENCIES, BUFFER_SIZE
+from .constants import TOOLCHAIN, TOOLCHAIN_VERSION, DEPENDENCIES, BUFFER_SIZE, DALVIK_VM
 
 RELEASE_URL = f"https://github.com/farhaanaliii/kosei-toolchain/releases/download/{TOOLCHAIN_VERSION}"
 
@@ -23,7 +24,9 @@ def download_file(url: str, destination: Path, label: str) -> bool:
     # line once the checksum passes.
     print(f"\r{label} [{'------------'}] 0%", end="", flush=True)
     try:
-        with urllib.request.urlopen(url) as resp, destination.open("wb") as out:
+        # Timeout is a stall limit per read, not a total download
+        # limit, so slow but progressing downloads still finish.
+        with urllib.request.urlopen(url, timeout=30) as resp, destination.open("wb") as out:
             total = int(resp.headers.get("Content-Length", 0))
             downloaded = 0
             while True:
@@ -47,7 +50,7 @@ def download_file(url: str, destination: Path, label: str) -> bool:
 
 def fetch_checksums() -> dict:
     try:
-        with urllib.request.urlopen(f"{RELEASE_URL}/checksums.sha256") as resp:
+        with urllib.request.urlopen(f"{RELEASE_URL}/checksums.sha256", timeout=30) as resp:
             content = resp.read().decode("utf-8")
         checksums = {}
         for line in content.splitlines():
@@ -102,8 +105,16 @@ def setup_toolchain(force: bool = False) -> bool:
 
 def ensure_dependencies() -> bool:
     missing = [name for name in DEPENDENCIES if not (TOOLCHAIN / name).exists()]
-    if not missing:
-        return True
-    print(f"[*] missing toolchain in {TOOLCHAIN}: {', '.join(missing)}")
-    print("[*] run 'kosei setup' to install the toolchain")
-    return False
+    if missing:
+        print(f"[*] missing toolchain in {TOOLCHAIN}: {', '.join(missing)}")
+        print("[*] run 'kosei setup' to install the toolchain")
+        return False
+
+    missing_tools = [name for name in ("aapt2", "zipalign") if not shutil.which(name)]
+    if not Path(DALVIK_VM).exists():
+        missing_tools.append("dalvikvm")
+    if missing_tools:
+        print(f"[*] missing tools: {', '.join(missing_tools)}")
+        print("[*] install them or check your PATH, then try again")
+        return False
+    return True
