@@ -27,11 +27,11 @@ def compile_java(project: Project) -> bool:
 	res = subprocess.run([
 		DALVIK_VM,
 		f"-Djava.io.tmpdir={project.temp}",
-		"-Xmx256m",
+		f"-Xmx{project.heap}",
 		"-cp", TOOLCHAIN / "ecj.jar",
 		"org.eclipse.jdt.internal.compiler.batch.Main",
 		"-proc:none",
-		"-16",
+		f"-{project.java_version}",
 		"-cp", os.pathsep.join(map(str, classpath)),
 		"-d", classes_dir,
 		"-sourcepath", project.src,
@@ -53,18 +53,19 @@ def compile_classes(project: Project) -> bool:
 	# even when no class changed.
 	inputs = classes + project.libs
 	modified = project.filter_modified(inputs)
-	
+
 	dex_files = list(project.bin.glob("classes*.dex"))
 	if not modified and dex_files:
 		return True
 
 	print("[*] compiling classes")
-	
+
 	res = subprocess.run([
 		DALVIK_VM,
-		"-Xmx256m",
+		f"-Xmx{project.heap}",
 		"-cp", TOOLCHAIN / "d8.dex",
 		"com.android.tools.r8.D8",
+		"--release" if project.release else "--debug",
 		"--lib", TOOLCHAIN / "android.jar",
 		"--min-api", str(project.min_api),
 		"--output", project.bin,
@@ -83,22 +84,37 @@ def compile_classes(project: Project) -> bool:
 
 def sign_apk(project: Project) -> bool:
 	print("[*] signing apk")
-	
+
+	if project.release:
+		signing = [
+			"--ks", project.keystore,
+			"--ks-key-alias", project.alias,
+			"--ks-pass", f"env:{project.keystore_password_env}",
+			"--key-pass", f"env:{project.key_password_env}",
+		]
+		env = dict(os.environ)
+		env.update(project.signing_env)
+	else:
+		signing = [
+			"--key", TOOLCHAIN / "debug.pk8",
+			"--cert", TOOLCHAIN / "debug.x509.pem",
+		]
+		env = None
+
 	res = subprocess.run([
 		DALVIK_VM,
 		"-cp", TOOLCHAIN / "apksigner.dex",
 		"com.android.apksigner.ApkSignerTool",
 		"sign",
-		"--key", TOOLCHAIN / "debug.pk8",
-		"--cert", TOOLCHAIN / "debug.x509.pem",
+		*signing,
 		"--v1-signing-enabled", "true",
 		"--v2-signing-enabled", "true",
 		"--v3-signing-enabled", "true",
 		"--v4-signing-enabled", "false",
 		"--out", project.signed_apk,
 		project.aligned_apk,
-	], capture_output=True, text=True)
-	
+	], capture_output=True, text=True, env=env)
+
 	if res.returncode == 0:
 		return True
 	else:

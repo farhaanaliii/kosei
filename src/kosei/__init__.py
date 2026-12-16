@@ -25,6 +25,7 @@ def main() -> int:
     
     build = subparsers.add_parser("build", help="Build an Android project into a signed APK")
     build.add_argument("project", nargs="?", type=Path, default=Path("."), help="Project directory (default: current directory)")
+    build.add_argument("--release", action="store_true", help="Release build signed with the keystore from kosei.ini")
     
     clean = subparsers.add_parser("clean", help="Clean build artifacts for a project")
     clean.add_argument("project", nargs="?", type=Path, default=Path("."), help="Project directory (default: current directory)")
@@ -55,13 +56,17 @@ def main() -> int:
     elif args.command == "setup":
         return 0 if setup.setup_toolchain(force=args.force) else 1
     elif args.command == "build":
+        project_path = args.project.resolve()
+        project = Project(project_path, args.release)
+        if not project.load_config():
+            return 1
         if not setup.ensure_dependencies():
             return 1
 
-        project_path = args.project.resolve()
-        project = Project(project_path)
         project.check_deleted_files()
-        print(f"[*] building '{project.app_name}'")
+        print(f"[*] building '{project.app_name}'", flush=True)
+        if args.release and not project.load_signing_passwords():
+            return 1
 
         steps = [aapt.compile_resources, aapt.link_resources, dalvikvm.compile_java, dalvikvm.compile_classes, aapt.append_classes_and_libs, aapt.align_apk, dalvikvm.sign_apk]
         for step in steps:
