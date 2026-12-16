@@ -26,6 +26,14 @@ def create_project(app_name: str, package_name: str = None, path: Path = None) -
 
     shutil.copytree(TEMPLATES / "default", project_folder)
 
+    (project_folder / "kosei.ini").write_text(
+        "[build]\n"
+        "java_version = 16\n"
+        "heap = 256m\n"
+        "output_dir = .\n",
+        encoding="utf-8",
+    )
+
     main_dir = project_folder / "app" / "src" / "main"
     package_dir = main_dir / "java" / "package"
     target_dir = main_dir / "java" / Path(*package_name.split("."))
