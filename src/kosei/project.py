@@ -75,6 +75,8 @@ class Project:
 			self.keystore = self.path / Path(self.keystore).expanduser()
 			if not self.keystore.is_file():
 				return fail(f"[x] keystore not found: {self.keystore}")
+			if self.keystore.read_bytes()[:4] == b"\xfe\xed\xfe\xed":
+				return fail("[x] JKS keystores are not supported on Android, convert to PKCS12: keytool -importkeystore -srckeystore <old> -destkeystore <new>.p12 -deststoretype PKCS12")
 
 		self.output_dir.mkdir(parents=True, exist_ok=True)
 		return True

@@ -88,6 +88,7 @@ def sign_apk(project: Project) -> bool:
 	if project.release:
 		signing = [
 			"--ks", project.keystore,
+			"--ks-type", "PKCS12",
 			"--ks-key-alias", project.alias,
 			"--ks-pass", f"env:{project.keystore_password_env}",
 			"--key-pass", f"env:{project.key_password_env}",
