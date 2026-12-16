@@ -6,14 +6,16 @@ from .generator import create_project
 from . import aapt
 from . import dalvikvm
 from . import setup
+from .constants import __version__
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(
         prog="kosei",
         description="Compiles, packages, and signs Android APKs directly on Android via Termux."
     )
-    
+    parser.add_argument("--version", action="version", version=f"kosei {__version__}")
+
     subparsers = parser.add_subparsers(dest="command", required=True)
     
     new = subparsers.add_parser("new", help="Create a new Android app project")
@@ -25,6 +27,7 @@ def main() -> None:
     
     build = subparsers.add_parser("build", help="Build an Android project into a signed APK")
     build.add_argument("project", nargs="?", type=Path, default=Path("."), help="Project directory (default: current directory)")
+    build.add_argument("--release", action="store_true", help="Release build signed with the keystore from kosei.ini")
     
     clean = subparsers.add_parser("clean", help="Clean build artifacts for a project")
     clean.add_argument("project", nargs="?", type=Path, default=Path("."), help="Project directory (default: current directory)")
@@ -47,35 +50,31 @@ def main() -> None:
     if args.command == "new":
         package = args.flag_package or args.package
         directory = args.flag_dir or args.directory or Path(".")
-        create_project(app_name=args.name, package_name=package, path=directory.resolve())
+        return 0 if create_project(app_name=args.name, package_name=package, path=directory.resolve()) else 1
     elif args.command == "clean":
         project_path = args.project.resolve()
         project = Project(project_path)
-        project.clean()
+        return 0 if project.clean() else 1
     elif args.command == "setup":
-        setup.setup_toolchain(force=args.force)
+        return 0 if setup.setup_toolchain(force=args.force) else 1
     elif args.command == "build":
-        if not setup.ensure_dependencies():
-            return
-
         project_path = args.project.resolve()
-        project = Project(project_path)
-        print(f"[*] building '{project.app_name}'")
-        
-        if not aapt.compile_resources(project):
-            return
-        if not aapt.link_resources(project):
-            return
-        if not dalvikvm.compile_java(project):
-            return
-        if not dalvikvm.compile_classes(project):
-            return
-        if not aapt.append_classes_and_libs(project):
-            return
-        if not aapt.align_apk(project):
-            return
-        if not dalvikvm.sign_apk(project):
-            return
+        project = Project(project_path, args.release)
+        if not project.load_config():
+            return 1
+        if not setup.ensure_dependencies():
+            return 1
+
+        project.check_deleted_files()
+        print(f"[*] building '{project.app_name}'", flush=True)
+        if args.release and not project.load_signing_passwords():
+            return 1
+
+        steps = [aapt.compile_resources, aapt.link_resources, dalvikvm.compile_java, dalvikvm.compile_classes, aapt.append_classes_and_libs, aapt.align_apk, dalvikvm.sign_apk]
+        for step in steps:
+            if not step(project):
+                return 1
         print(f"[*] built '{project.app_name}' -> {project.signed_apk.name}")
+        return 0
 
 

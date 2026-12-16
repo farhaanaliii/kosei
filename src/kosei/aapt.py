@@ -44,6 +44,9 @@ def link_resources(project: Project) -> bool:
 		*flats
 	]
 	
+	if not project.release:
+		args.append("--debug-mode")
+
 	if project.assets.exists():
 		args.extend(["-A", project.assets])
 	

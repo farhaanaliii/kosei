@@ -1,6 +1,6 @@
 [project]
 name = "kosei"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Compiles, packages, and signs Android APKs directly on Android devices via Termux"
 readme = "README.md"
 requires-python = ">=3.7"
@@ -12,3 +12,9 @@ kosei = "kosei:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/templates" = "kosei/templates"
+
+[tool.hatch.version]
+path = "src/kosei/constants.py"
