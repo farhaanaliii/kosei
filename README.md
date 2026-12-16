@@ -2,6 +2,7 @@
 
 # kosei
 
+[![Version](https://img.shields.io/github/v/tag/farhaanaliii/kosei?label=version)](https://github.com/farhaanaliii/kosei/tags)
 [![Python Version](https://img.shields.io/badge/python-3.7%2B-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Termux-orange.svg)](https://termux.dev)
