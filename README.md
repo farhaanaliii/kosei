@@ -96,14 +96,28 @@ python -m kosei new Hello
 python -m kosei build
 ```
 
-Build Outputs:
-- `build/debug/` and `build/release/` - separate intermediates and caches per build mode, like Gradle variants
-- `[AppName]_v[Version].apk` - debug signed APK ready for installation
-- `[AppName]_v[Version]_release.apk` - release signed APK from `kosei build --release`
-
 ## Project Config
 
-`kosei new` creates `kosei.ini` in the project root with the `[build]` defaults below. Add the `[signing]` section yourself for release builds. It holds only build and signing decisions; app name, package, version and SDK levels stay in the manifest and `strings.xml`.
+`kosei new` creates `kosei.ini` in the project root with a `[build]` section. That is all it creates. Signing config is yours to add when you do a release build.
+
+App name, package, version and SDK levels are not config. They stay in the manifest and `strings.xml`, where they already live. Delete `kosei.ini` and the defaults below apply anyway. Unknown sections or keys fail the build before anything compiles, so a typo cannot silently change what you ship.
+
+### Build
+
+```ini
+[build]
+java_version = 16
+heap = 256m
+output_dir = .
+```
+
+- `java_version` is the Java source level passed to ecj.
+- `heap` is the `-Xmx` limit for ecj and D8. Raise it if dexing runs out of memory on a bigger project.
+- `output_dir` is where the signed APK lands, relative to the project root. `.` is the project root itself.
+
+### Release Signing
+
+Add a `[signing]` section to `kosei.ini`:
 
 ```ini
 [build]
@@ -118,15 +132,67 @@ keystore_password_env = KOSEI_RELEASE_PASSWORD
 key_password_env = KOSEI_RELEASE_PASSWORD
 ```
 
-- `[build]` values shown are the defaults. `java_version` is passed to ecj, `heap` to ecj and D8, `output_dir` is where the signed APK lands.
-- `[signing]` is only used for `kosei build --release`. A normal build always uses the debug key, config or not.
-- Debug builds link resources with `--debug-mode` and dex with D8 `--debug`; release builds do neither and dex with D8 `--release`. A manifest that explicitly sets `android:debuggable="true"` refuses a release build.
-- The ini holds environment variable **names**, never passwords. If the variable is set, kosei uses it; if not, kosei asks with a masked prompt before building. Same name for both passwords means one prompt. Passwords reach apksigner through the child process environment only, never the command line or logs.
-- The keystore must be PKCS12. Android has no JKS provider, so apksigner under dalvikvm cannot load JKS keystores; kosei rejects them before building:
+`keystore` is a path relative to the project root, `alias` is the key inside it. The two `*_password_env` values are environment variable **names**, not passwords. The ini never holds a secret.
+
+The keystore must be PKCS12. Android has no JKS provider, so apksigner under dalvikvm cannot load JKS keystores at all. kosei checks the file before building and rejects JKS with a conversion hint instead of a stack trace. Generate a PKCS12 keystore with:
 
 ```bash
 keytool -genkeypair -keystore release.p12 -storetype PKCS12 -alias mykey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Your Name" -storepass your-password -keypass your-password
 ```
+
+Then export the password and build:
+
+```bash
+export KOSEI_RELEASE_PASSWORD=your-password
+kosei build --release
+```
+
+If the variable is not set, kosei asks with a masked prompt before building starts. Both password keys pointing at the same variable means one prompt and one password for keystore and key. Point them at different variables if your key password differs. Either way the password reaches apksigner through its child process environment, never the command line.
+
+`[signing]` is read only for `--release`. A normal build always uses the bundled debug key, config or not.
+
+### Release Example
+
+Create the project and generate a keystore in its root:
+
+```bash
+kosei new Hello
+cd Hello
+keytool -genkeypair -keystore release.p12 -storetype PKCS12 -alias mykey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Your Name" -storepass your-password -keypass your-password
+```
+
+Add the `[signing]` section to `kosei.ini`, below the `[build]` section that `kosei new` created:
+
+```ini
+[signing]
+keystore = release.p12
+alias = mykey
+keystore_password_env = KOSEI_RELEASE_PASSWORD
+key_password_env = KOSEI_RELEASE_PASSWORD
+```
+
+Export the keystore password and build:
+
+```bash
+export KOSEI_RELEASE_PASSWORD=your-password
+kosei build --release
+```
+
+This produces `Hello_v1.0_release.apk` in the project root, signed with `release.p12`.
+
+### Debug vs Release
+
+|  | Debug | Release |
+|---|---|---|
+| Signing | Bundled debug key | Your PKCS12 keystore |
+| Resources | aapt2 `--debug-mode`, app is debuggable | No debug mode |
+| Dex | D8 `--debug`, debug info kept | D8 `--release`, debug info stripped |
+| Intermediates | `build/debug/` | `build/release/` |
+| Output | `[AppName]_v[Version].apk` | `[AppName]_v[Version]_release.apk` |
+
+Intermediates and caches are separate per mode, like Gradle variants. Switching modes never reuses the other mode's dex, and `kosei clean` removes both.
+
+A manifest that explicitly sets `android:debuggable="true"` refuses a release build. Remove it or set it to `false` and let the build mode decide.
 
 ## Toolchain Binaries
 
