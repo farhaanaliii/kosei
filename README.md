@@ -122,14 +122,11 @@ key_password_env = KOSEI_RELEASE_PASSWORD
 - `[signing]` is only used for `kosei build --release`. A normal build always uses the debug key, config or not.
 - Debug builds link resources with `--debug-mode` and dex with D8 `--debug`; release builds do neither and dex with D8 `--release`. A manifest that explicitly sets `android:debuggable="true"` refuses a release build.
 - The ini holds environment variable **names**, never passwords. If the variable is set, kosei uses it; if not, kosei asks with a masked prompt before building. Same name for both passwords means one prompt. Passwords reach apksigner through the child process environment only, never the command line or logs.
-- The keystore must be PKCS12. Android has no JKS provider, so apksigner under dalvikvm cannot load JKS keystores; kosei rejects them before building. Generate one without interactive questions, password read from the environment:
+- The keystore must be PKCS12. Android has no JKS provider, so apksigner under dalvikvm cannot load JKS keystores; kosei rejects them before building:
 
 ```bash
-read -s KOSEI_RELEASE_PASSWORD; export KOSEI_RELEASE_PASSWORD; echo
-keytool -genkeypair -keystore release.p12 -storetype PKCS12 -alias mykey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Your Name" -storepass:env KOSEI_RELEASE_PASSWORD -keypass:env KOSEI_RELEASE_PASSWORD
+keytool -genkeypair -keystore release.p12 -storetype PKCS12 -alias mykey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Your Name" -storepass your-password -keypass your-password
 ```
-
-- Never commit your keystore. Generated projects ship a `.gitignore` covering `*.jks`, `*.keystore` and `*.p12`; keep it that way. A leaked release keystore cannot be taken back.
 
 ## Toolchain Binaries
 
