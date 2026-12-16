@@ -8,7 +8,7 @@ from . import dalvikvm
 from . import setup
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(
         prog="kosei",
         description="Compiles, packages, and signs Android APKs directly on Android via Termux."
@@ -47,35 +47,26 @@ def main() -> None:
     if args.command == "new":
         package = args.flag_package or args.package
         directory = args.flag_dir or args.directory or Path(".")
-        create_project(app_name=args.name, package_name=package, path=directory.resolve())
+        return 0 if create_project(app_name=args.name, package_name=package, path=directory.resolve()) else 1
     elif args.command == "clean":
         project_path = args.project.resolve()
         project = Project(project_path)
-        project.clean()
+        return 0 if project.clean() else 1
     elif args.command == "setup":
-        setup.setup_toolchain(force=args.force)
+        return 0 if setup.setup_toolchain(force=args.force) else 1
     elif args.command == "build":
         if not setup.ensure_dependencies():
-            return
+            return 1
 
         project_path = args.project.resolve()
         project = Project(project_path)
         print(f"[*] building '{project.app_name}'")
-        
-        if not aapt.compile_resources(project):
-            return
-        if not aapt.link_resources(project):
-            return
-        if not dalvikvm.compile_java(project):
-            return
-        if not dalvikvm.compile_classes(project):
-            return
-        if not aapt.append_classes_and_libs(project):
-            return
-        if not aapt.align_apk(project):
-            return
-        if not dalvikvm.sign_apk(project):
-            return
+
+        steps = [aapt.compile_resources, aapt.link_resources, dalvikvm.compile_java, dalvikvm.compile_classes, aapt.append_classes_and_libs, aapt.align_apk, dalvikvm.sign_apk]
+        for step in steps:
+            if not step(project):
+                return 1
         print(f"[*] built '{project.app_name}' -> {project.signed_apk.name}")
+        return 0
 
 
