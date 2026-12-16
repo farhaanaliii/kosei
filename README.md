@@ -64,6 +64,12 @@ Build project in specified directory:
 kosei build ./projects/Hello
 ```
 
+Build a release APK signed with your own keystore (see Project Config):
+
+```bash
+kosei build --release
+```
+
 Clean build artifacts:
 
 ```bash
@@ -91,8 +97,32 @@ python -m kosei build
 ```
 
 Build Outputs:
-- `build/[AppName].apk` — Unsigned intermediate package inside the project build directory
-- `[AppName].apk` — v1/v2/v3 signed APK ready for installation
+- `build/debug/` and `build/release/` - separate intermediates and caches per build mode, like Gradle variants
+- `[AppName]_v[Version].apk` - debug signed APK ready for installation
+- `[AppName]_v[Version]_release.apk` - release signed APK from `kosei build --release`
+
+## Project Config
+
+Optional `kosei.ini` in the project root. Without it, builds behave exactly as before. It holds only build and signing decisions; app name, package, version and SDK levels stay in the manifest and `strings.xml`.
+
+```ini
+[build]
+java_version = 16
+heap = 256m
+output_dir = .
+
+[signing]
+keystore = release.jks
+alias = mykey
+keystore_password_env = KOSEI_RELEASE_PASSWORD
+key_password_env = KOSEI_RELEASE_PASSWORD
+```
+
+- `[build]` values shown are the defaults. `java_version` is passed to ecj, `heap` to ecj and D8, `output_dir` is where the signed APK lands.
+- `[signing]` is only used for `kosei build --release`. A normal build always uses the debug key, config or not.
+- Debug builds link resources with `--debug-mode` and dex with D8 `--debug`; release builds do neither and dex with D8 `--release`. A manifest that explicitly sets `android:debuggable="true"` refuses a release build.
+- The ini holds environment variable **names**, never passwords. If the variable is set, kosei uses it; if not, kosei asks with a masked prompt before building. Same name for both passwords means one prompt. Passwords reach apksigner through the child process environment only, never the command line or logs.
+- Never commit your keystore. Generated projects ship a `.gitignore` covering `*.jks` and `*.keystore`; keep it that way. A leaked release keystore cannot be taken back.
 
 ## Toolchain Binaries
 
@@ -114,7 +144,7 @@ All runtime binaries execute natively on Android's `dalvikvm` engine and are man
 - [x] **Java 16 & Google D8 Support**: Modernized compilation pipeline with ECJ 3.27.0 and Google D8 dexer replacing legacy dx.
 - [x] **Jar & Native Binary Bundling**: Automated linking for 3rd-party `.jar` files in `app/libs/` and `.so` binaries in `app/src/main/jniLibs/`.
 - [x] **Automatic Multidex Support**: DEX splitting and secondary dex injection for large codebases exceeding 64k method limits.
-- [ ] **Custom Release Keystore Profiles**: CLI options (`--keystore`, `--alias`, `--ks-pass`, `--key-pass`) for production signing.
+- [x] **Release Keystore Signing**: `kosei build --release` signs with the keystore from `kosei.ini`, passwords via environment variables or masked prompt.
 - [x] **Incremental Compilation Engine**: Hashing system to cache resource compilation and Java bytecode, rebuilding only modified sources.
 - [x] **Zipalign Optimization Engine**: Native 4-byte and 16-byte memory page boundary alignment for uncompressed zip entries prior to signature verification.
 - [ ] **Kotlin Compiler Support**: Integration of `kotlinc` targeting Dalvik/ART bytecode for `.kt` source files.
