@@ -103,7 +103,7 @@ Build Outputs:
 
 ## Project Config
 
-Optional `kosei.ini` in the project root. Without it, builds behave exactly as before. It holds only build and signing decisions; app name, package, version and SDK levels stay in the manifest and `strings.xml`.
+`kosei new` creates `kosei.ini` in the project root with the `[build]` defaults below. Add the `[signing]` section yourself for release builds. It holds only build and signing decisions; app name, package, version and SDK levels stay in the manifest and `strings.xml`.
 
 ```ini
 [build]
