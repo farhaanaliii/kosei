@@ -1,5 +1,7 @@
 from pathlib import Path
 
+__version__ = "0.1.0"
+
 BASE = Path(__file__).resolve().parent
 TOOLCHAIN = Path.home() / ".kosei" / "toolchain"
 TOOLCHAIN_VERSION = "v0.1.0"

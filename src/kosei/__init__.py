@@ -6,6 +6,7 @@ from .generator import create_project
 from . import aapt
 from . import dalvikvm
 from . import setup
+from .constants import __version__
 
 
 def main() -> int:
@@ -13,7 +14,8 @@ def main() -> int:
         prog="kosei",
         description="Compiles, packages, and signs Android APKs directly on Android via Termux."
     )
-    
+    parser.add_argument("--version", action="version", version=f"kosei {__version__}")
+
     subparsers = parser.add_subparsers(dest="command", required=True)
     
     new = subparsers.add_parser("new", help="Create a new Android app project")
