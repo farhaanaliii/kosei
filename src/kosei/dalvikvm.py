@@ -49,7 +49,10 @@ def compile_java(project: Project) -> bool:
 
 def compile_classes(project: Project) -> bool:
 	classes = list((project.bin / "classes").rglob("*.class"))
-	modified = project.filter_modified(classes)
+	# Libs are dex inputs too, a new or changed jar must re-dex
+	# even when no class changed.
+	inputs = classes + project.libs
+	modified = project.filter_modified(inputs)
 	
 	dex_files = list(project.bin.glob("classes*.dex"))
 	if not modified and dex_files:
@@ -70,7 +73,7 @@ def compile_classes(project: Project) -> bool:
 	], capture_output=True, text=True)
 	
 	if res.returncode == 0:
-		project.update_cache(classes)
+		project.update_cache(inputs)
 		return True
 	else:
 		print("[*] classes compiling failed!")

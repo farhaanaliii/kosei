@@ -59,6 +59,19 @@ class Project:
 	def libs(self) -> list:
 		return list((self.path / "app" / "libs").glob("*.jar"))
 	
+	def check_deleted_files(self):
+		# The cache only tracks files that exist, so a deleted or renamed
+		# file would never count as modified and its stale output would
+		# keep shipping in the APK. Wipe the outputs and rebuild fully.
+		# Build only, creating a Project or cleaning must not wipe anything.
+		if any(not Path(cached).exists() for cached in self._cache):
+			print("[*] deleted files detected, rebuilding")
+			for path in (self.compiled, self.bin, self.generated):
+				shutil.rmtree(path, ignore_errors=True)
+				path.mkdir(exist_ok=True)
+			self._cache = {}
+			self._cache_file.unlink()
+	
 	def clean(self) -> bool:
 		if not self.build.exists():
 			print(f"[*] Nothing to clean in '{self.path}'")

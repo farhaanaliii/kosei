@@ -60,6 +60,7 @@ def main() -> int:
 
         project_path = args.project.resolve()
         project = Project(project_path)
+        project.check_deleted_files()
         print(f"[*] building '{project.app_name}'")
 
         steps = [aapt.compile_resources, aapt.link_resources, dalvikvm.compile_java, dalvikvm.compile_classes, aapt.append_classes_and_libs, aapt.align_apk, dalvikvm.sign_apk]
